@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>מערכת סימולציות אינטראקטיבית עבור קורס מעבדה 1, אוניברסיטת אריאל</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script>
+  // Force Babel to use the classic JSX runtime (React.createElement).
+  // The automatic runtime emits ES import statements that break in a plain browser script.
+  Babel.registerPreset("react-classic", {
+    presets: [[Babel.availablePresets["react"], { runtime: "classic" }]]
+  });
+</script>
+<style>
+  body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Heebo, sans-serif; transition: background-color 0.3s, color 0.3s; }
+  .slider-custom::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #10b981; cursor: pointer; border: 2px solid #18181b; }
+  .slider-custom::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #10b981; cursor: pointer; border: 2px solid #18181b; }
+</style>
+</head>
+<body class="min-h-screen">
+<div id="root"></div>
+
+<script type="text/babel" data-presets="react-classic">
+const { useState, useEffect, useRef, useMemo } = React;
+
+/* ---- Icons Pack ---- */
+const IconWave = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 12h3L9 3l6 18 3-9h3" /></svg>;
+const IconBode = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 3v18h18M3 18c6-6 10-12 16-12" /></svg>;
+const IconSliders = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 16v-6m0 0a2 2 0 100-4m0 4a2 2 0 110-4m0-4V4" /></svg>;
+const IconPlay = () => <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>;
+const IconPause = () => <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>;
+const IconCpu = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 5h10a2 2 0 012 2v10a2 2 0 01-2 2H7a2 2 0 01-2-2V7a2 2 0 012-2z" /></svg>;
+
+/* ============================================================
+   DICTIONARY DIALECT TRANSLATION OBJECT
+   ============================================================ */
+const UI_TEXT = {
+  he: {
+    subtitle: "הפקולטה להנדסה · אוניברסיטת אריאל",
+    title: "מערכת סימולציות אינטראקטיבית עבור קורס מעבדה 1, אוניברסיטת אריאל · פותח ע״י עידו אלבר",
+    scopeTab: "אוסילוסקופ קומות",
+    bodeTab: "דיאגרמת בודה מלאה",
+    selectedLabel: "נבחר:",
+    pauseScan: "השהה סריקה",
+    playLive: "הפעל ב-Live",
+    tuningHeader: "כיול רכיבים ופרמטרים",
+    modelHeader: "תמצית מודל מתמטי",
+    calcLabel: "נתון אופייני מחושב:",
+    schematicHeader: "סכמת חיבורים חשמלית קורס מעבדה 1",
+    purposeHeader: "מטרת המעגל והניסוי",
+    compHeader: "תפקיד הרכיבים במעגל",
+    resHeader: "השפעת שינוי נגדים ורכיבים בקונפיגורציה",
+    chanA: "ערוץ א': אות כניסה Vin [סולם: ±15V]",
+    chanACap: "ערוץ א': מתח קבל תזמון V_cap [סולם: ±15V]",
+    chanB: "ערוץ ב': אות מוצא מפוקח Vout [סולם: ±15V]",
+    bodeTitleMag: "תגובת אמפליטודה (הגבר ב-dB)",
+    bodeTitlePhase: "תגובת מופע (Phase בזווית מעלות)"
+  },
+  en: {
+    subtitle: "Faculty of Engineering · Ariel University",
+    title: "Interactive Simulation System for Lab 1 Course, Ariel University · Developed by Ido Albar",
+    scopeTab: "Stacked Oscilloscope",
+    bodeTab: "Complete Bode Plot",
+    selectedLabel: "Selected:",
+    pauseScan: "Pause Scan",
+    playLive: "Live Sweep",
+    tuningHeader: "Component Tuning",
+    modelHeader: "Mathematical Model Summary",
+    calcLabel: "Calculated Characteristic:",
+    schematicHeader: "Circuit Schematic - Lab 1 Course",
+    purposeHeader: "Circuit & Experiment Goals",
+    compHeader: "Component Function Breakdown",
+    resHeader: "Configuration & Resistor Scaling Behavior",
+    chanA: "Channel A: Input Voltage Vin [Scale: ±15V]",
+    chanACap: "Channel A: Timing Cap Voltage V_cap [Scale: ±15V]",
+    chanB: "Channel B: Supervised Output Vout [Scale: ±15V]",
+    bodeTitleMag: "Magnitude Response (Gain in dB)",
+    bodeTitlePhase: "Phase Response (Phase in Degrees)"
+  }
+};
+
+/* ============================================================
+   VECTOR SCHEMATICS COMPONENT (DYNAMIC SVG GENERATION)
+   ============================================================ */
+function CircuitSchematic({ circuitKey, dark }) {
+  const strokeColor = dark ? "#10b981" : "#059669";
+  const compColor = dark ? "#818cf8" : "#4f46e5";
+  return (
+    <svg viewBox="0 0 220 90" className="w-full h-24 fill-none" stroke={strokeColor} strokeWidth="1.5">
+      {circuitKey.includes("lpf") ? (
+        <g>
+          <text x="10" y="52" fill="#71717a" fontSize="9" stroke="none">Vin</text>
+          <circle cx="35" cy="48" r="2.5" fill="#10b981"/>
+          <line x1="38" y1="48" x2="60" y2="48" />
+          <rect x="60" y="38" width="35" height="18" stroke={compColor} className="fill-transparent"/>
+          <text x="73" y="30" fill="#71717a" fontSize="9" stroke="none">R</text>
+          <line x1="95" y1="48" x2="150" y2="48" />
+          <circle cx="150" cy="48" r="2.5" fill="#10b981"/>
+          <text x="158" y="52" fill="#71717a" fontSize="9" stroke="none">Vout</text>
+          <line x1="120" y1="48" x2="120" y2="62" />
+          <line x1="110" y1="62" x2="130" y2="62" stroke={compColor}/>
+          <line x1="110" y1="66" x2="130" y2="66" stroke={compColor}/>
+          <line x1="120" y1="66" x2="120" y2="78" />
+          <text x="135" y="68" fill="#71717a" fontSize="9" stroke="none">C</text>
+        </g>
+      ) : (
+        <g>
+          <path d="M 70,25 L 125,45 L 70,65 Z" stroke={compColor} className="fill-transparent"/>
+          <text x="76" y="38" fill="#ef4444" fontSize="12" stroke="none">-</text>
+          <text x="76" y="58" fill="#10b981" fontSize="10" stroke="none">+</text>
+          <line x1="40" y1="35" x2="70" y2="35"/>
+          <line x1="125" y1="45" x2="160" y2="45"/>
+          <circle cx="160" cy="45" r="2.5" fill="#10b981"/>
+          <text x="168" y="48" fill="#71717a" fontSize="9" stroke="none">Vout</text>
+          <text x="82" y="80" fill="#71717a" fontSize="9" stroke="none">Active Circuit Mode</text>
+        </g>
+      )}
+    </svg>
+  );
+}
+
+/* ============================================================
+   CIRCUITS MULTILINGUAL DATA KERNEL STRUCTURE
+   ============================================================ */
+const CIRCUITS = {
+  /* ---- CATEGORY: FILTERS ---- */
+  lpf: {
+    category: "filters",
+    tf: "H(f) = 1 / (1 + j(f/fc))",
+    params: {
+      R: { label: "R", min: 100, max: 20000, default: 1000, unit: "Ω" },
+      C: { label: "C", min: 0.01, max: 5, default: 0.1, unit: "µF" },
+      amplitude: { label: "Vp", min: 1, max: 10, default: 5, unit: "V" },
+      freq: { label: "f", min: 50, max: 10000, default: 400, unit: "Hz" }
+    },
+    calcFc: (p) => 1 / (2 * Math.PI * p.R * (p.C * 1e-6)),
+    analyze: (f, p) => {
+      const fc = 1 / (2 * Math.PI * p.R * (p.C * 1e-6));
+      return { magnitude: 1 / Math.sqrt(1 + (f/fc)**2), phase: -Math.atan(f/fc) * (180 / Math.PI) };
+    },
+    sim: (t, p) => {
+      const fc = 1 / (2 * Math.PI * p.R * (p.C * 1e-6));
+      const mag = 1 / Math.sqrt(1 + (p.freq/fc)**2);
+      return { vin: p.amplitude * Math.sin(2 * Math.PI * p.freq * t), vout: p.amplitude * mag * Math.sin(2 * Math.PI * p.freq * t - Math.atan(p.freq/fc)) };
+    },
+    he: {
+      name: "מסנן מעביר נמוכים (LPF)",
+      desc: "מטרת המעגל: העברת מתחים בתדר נמוך ללא ניחות, וחסימת תדרים גבוהים מעל תדר החיתוך. מטרת הניסוי: אפיון עקומת תגובת התדר, ומדידת זווית הפיגור הנוצרת במוצא.",
+      comp: "R: קובע את זרם הטעינה של המעגל. C: מספק עקבה ריאקטיבית גבוהה בתדר נמוך (נתק ב-DC) ועקבה אפסית בתדר גבוה (קצר לאדמה).",
+      resEffects: "הגדלת נגד R מגדילה את קבוע הזמן ומקטינה באופן ישיר את תדר החיתוך (fc), מה שגורם לסינון להתחיל מוקדם יותר בתדרים נמוכים. אם R שואף ל-0, המעגל מפסיק לסנן ומתנהג כקצר קלאסי המעביר את כל האות כפי שהוא."
+    },
+    en: {
+      name: "Low-Pass Filter (LPF)",
+      desc: "Circuit Purpose: Passes low frequencies unattenuated while rejecting high frequencies above cutoff. Experiment Goal: Characterize frequency response curves and measure output phase lag.",
+      comp: "R: Determines the loop impedance and charging current. C: Offers high reactive impedance at low frequencies (open circuit at DC) and shorts high frequencies to ground.",
+      resEffects: "Increasing R expands the time constant and lowers the cutoff frequency (fc), initiating attenuation at lower bands. If R approaches 0, the circuit ceases filtering and acts as a wire, passing the raw input."
+    }
+  },
+  hpf: {
+    category: "filters",
+    tf: "H(f) = j(f/fc) / (1 + j(f/fc))",
+    params: {
+      R: { label: "R", min: 100, max: 20000, default: 1000, unit: "Ω" },
+      C: { label: "C", min: 0.01, max: 5, default: 0.1, unit: "µF" },
+      amplitude: { label: "Vp", min: 1, max: 10, default: 5, unit: "V" },
+      freq: { label: "f", min: 50, max: 10000, default: 3000, unit: "Hz" }
+    },
+    calcFc: (p) => 1 / (2 * Math.PI * p.R * (p.C * 1e-6)),
+    analyze: (f, p) => {
+      const fc = 1 / (2 * Math.PI * p.R * (p.C * 1e-6));
+      return { magnitude: (f/fc) / Math.sqrt(1 + (f/fc)**2), phase: (Math.PI/2 - Math.atan(f/fc)) * (180 / Math.PI) };
+    },
+    sim: (t, p) => {
+      const fc = 1 / (2 * Math.PI * p.R * (p.C * 1e-6));
+      const mag = (p.freq/fc) / Math.sqrt(1 + (p.freq/fc)**2);
+      return { vin: p.amplitude * Math.sin(2 * Math.PI * p.freq * t), vout: p.amplitude * mag * Math.sin(2 * Math.PI * p.freq * t + (Math.PI/2 - Math.atan(p.freq/fc))) };
+    },
+    he: {
+      name: "מסנן מעביר גבוהים (HPF)",
+      desc: "מטרת המעגל: ניחות תדרים נמוכים וחסימת רכיבי DC קבועים, תוך העברת תדרים גבוהים. מטרת הניסוי: מציאת נקודת הניחות של 3dB ומפת מופע האות.",
+      comp: "C: חוסם לחלוטין רכיבי מתח ישר (עקבה אינסופית ב-0Hz). R: נגד עומס עליו מתפתח מתח המוצא בתדרים גבוהים.",
+      resEffects: "הגדלת נגד R מקטינה את תדר החיתוך (fc), מה שמאפשר ליותר תדרים נמוכים יחסית לעבור למוצא ומקטין את רצועת החסימה. הקטנת R מרימה את תדר החיתוך וחוסמת טווח נרחב יותר של תדרים נמוכים."
+    },
+    en: {
+      name: "High-Pass Filter (HPF)",
+      desc: "Circuit Purpose: Attenuates lower frequencies and blocks steady state DC components. Experiment Goal: Locate the 3dB cutoff marker and map signal phase patterns.",
+      comp: "C: Completely blocks incoming DC voltages (infinite impedance at 0Hz). R: Output load resistor across which high frequency output voltage safely develops.",
+      resEffects: "Increasing R shifts the cutoff frequency (fc) downward, broadening the pass-band toward lower ranges. Decreasing R pushes fc higher, extending the rejection grid over wider low-frequency sections."
+    }
+  },
+  bpf: {
+    category: "filters",
+    tf: "H(f) = R / [R + j(2πfL - 1/2πfC)]",
+    params: {
+      R: { label: "R", min: 50, max: 2000, default: 200, unit: "Ω" },
+      L: { label: "L", min: 5, max: 200, default: 47, unit: "mH" },
+      C: { label: "C", min: 0.01, max: 5, default: 0.22, unit: "µF" },
+      amplitude: { label: "Vp", min: 1, max: 10, default: 5, unit: "V" },
+      freq: { label: "f", min: 100, max: 25000, default: 1500, unit: "Hz" }
+    },
+    calcFc: (p) => 1 / (2 * Math.PI * Math.sqrt((p.L * 1e-3) * (p.C * 1e-6))),
+    analyze: (f, p) => {
+      const X = (2 * Math.PI * f * p.L * 1e-3) - (1 / (2 * Math.PI * f * p.C * 1e-6));
+      return { magnitude: p.R / Math.sqrt(p.R**2 + X**2), phase: -Math.atan2(X, p.R) * (180 / Math.PI) };
+    },
+    sim: (t, p) => {
+      const X = (2 * Math.PI * p.freq * p.L * 1e-3) - (1 / (2 * Math.PI * p.freq * p.C * 1e-6));
+      const mag = p.R / Math.sqrt(p.R**2 + X**2);
+      return { vin: p.amplitude * Math.sin(2 * Math.PI * p.freq * t), vout: p.amplitude * mag * Math.sin(2 * Math.PI * p.freq * t - Math.atan2(X, p.R)) };
+    },
+    he: {
+      name: "מסנן מעביר פס (BPF)",
+      desc: "מטרת המעגל: העברת רצועת תדרים צרה וסלקטיבית סביב נקודת התהודה הפיזיקלית של רשת RLC. מטרת הניסוי: מציאת רוחב הפס (BW) ומקדם האיכות (Q).",
+      comp: "L ו-C: רכיבים אוגרי אנרגיה היוצרים תהודה טורית שבה העקבות שלהם מבטלות זו את זו. R: קובע את ריסון המעגל ורוחב הפס.",
+      resEffects: "הגדלת נגד R מגדילה באופן ישיר את רוחב הפס (BW) ומורידה את מקדם האיכות (Q), מה שהופך את המסנן לשטוח ופחות סלקטיבי. כדי לקבל מסנן חד, בררן ומדויק מאוד (Q גבוה) - יש להקטין את ערכו של R ככל הניתן."
+    },
+    en: {
+      name: "Band-Pass Filter (BPF)",
+      desc: "Circuit Purpose: Allows a selective narrow frequency channel around the natural RLC physical resonance point. Experiment Goal: Measure circuit Bandwidth (BW) and Quality Factor (Q).",
+      comp: "L & C: Energy storing components forming a series resonance loop where reactances cancel out. R: Controls systemic damping and bandwidth.",
+      resEffects: "Increasing R directly expands the dynamic Bandwidth (BW) and degrades the Quality Factor (Q), yielding a flatter, less selective curve. To attain an extremely sharp, highly selective band lock (High Q), minimize R."
+    }
+  },
+  spf: {
+    category: "filters",
+    tf: "H(f) = Z_par / (R + Z_par)",
+    params: {
+      R: { label: "R", min: 100, max: 10000, default: 1000, unit: "Ω" },
+      L: { label: "L", min: 2, max: 100, default: 10, unit: "mH" },
+      C: { label: "C", min: 0.01, max: 5, default: 0.1, unit: "µF" },
+      amplitude: { label: "Vp", min: 1, max: 10, default: 5, unit: "V" },
+      freq: { label: "f", min: 50, max: 20000, default: 5000, unit: "Hz" }
+    },
+    calcFc: (p) => 1 / (2 * Math.PI * Math.sqrt((p.L * 1e-3) * (p.C * 1e-6))),
+    analyze: (f, p) => {
+      const w = 2 * Math.PI * f; const denom = 1 - w*w*(p.L*1e-3)*(p.C*1e-6);
+      const Xp = Math.abs(denom) < 1e-10 ? 1e7 : (w*p.L*1e-3)/denom;
+      return { magnitude: p.R / Math.sqrt(p.R**2 + Xp**2), phase: -Math.atan2(Xp, p.R) * (180 / Math.PI) };
+    },
+    sim: (t, p) => {
+      const w = 2 * Math.PI * p.freq; const denom = 1 - w*w*(p.L*1e-3)*(p.C*1e-6);
+      const Xp = Math.abs(denom) < 1e-10 ? 1e7 : (w*p.L*1e-3)/denom;
+      const mag = p.R / Math.sqrt(p.R**2 + Xp**2);
+      return { vin: p.amplitude * Math.sin(2 * Math.PI * p.freq * t), vout: p.amplitude * mag * Math.sin(2 * Math.PI * p.freq * t - Math.atan2(Xp, p.R)) };
+    },
+    he: {
+      name: "מסנן חוסם פס (Notch / SPF)",
+      desc: "מטרת המעגל: ניחות חד ועמוק של תדר הפרעה ספציפי (למשל רעשי רשת 50Hz). מטרת הניסוי: אפיון עומק בליעת האות וחדות החסימה.",
+      comp: "L ו-C במקביל: בתדר התהודה עקבתם הופכת לאינסופית, מה שמונע מהאות לעבור למוצא. R: קובע את רמת ההעברה בשאר התדרים.",
+      resEffects: "הנגד R משפיע על רוחב רצועת החסימה. הגדלת R תגרום להרחבת חלון החסימה סביב תדר האמצע המרכזי, בעוד שהקטנת R תייצר בליעה צרה מאוד, סלקטיבית וחדה במיוחד שמנחיתה רק את התדר התאורטי המדויק."
+    },
+    en: {
+      name: "Band-Stop / Notch Filter (SPF)",
+      desc: "Circuit Purpose: Provides sharp, deep attenuation at a single targeted interference band (e.g., 50Hz mains noise). Experiment Goal: Evaluate attenuation notch depth and selectivity sharpness.",
+      comp: "Parallel L & C: At resonance, their joint impedance approaches infinity, effectively blocking the signal. R: Stabilizes gain scaling outside the notch.",
+      resEffects: "The resistance R alters the overall notch rejection bandwidth. Increasing R broadens the blocked frequency spectrum around resonance, whereas reducing R tightens the notch window into an extremely narrow, selective trap."
+    }
+  },
+
+  /* ---- CATEGORY: RECTIFIERS ---- */
+  halfwave: {
+    category: "rectifiers",
+    tf: "V_ripple ≈ Vp / (f * R * C)",
+    params: {
+      R: { label: "R_load", min: 100, max: 20000, default: 2000, unit: "Ω" },
+      C: { label: "C_filter", min: 0.5, max: 100, default: 10, unit: "µF" },
+      amplitude: { label: "Vp", min: 2, max: 12, default: 8, unit: "V" },
+      freq: { label: "f", min: 10, max: 200, default: 50, unit: "Hz" }
+    },
+    calcFc: (p) => p.R * (p.C * 1e-6),
+    sim: (t, p) => {
+      const vin = p.amplitude * Math.sin(2 * Math.PI * p.freq * t);
+      const T = 1 / p.freq; const tMod = ((t % T) + T) % T;
+      const tau = p.R * (p.C * 1e-6); let vout = 0;
+      if (vin > 0.7 && tMod < T/4) vout = vin - 0.7;
+      else vout = (p.amplitude - 0.7) * Math.exp(-(tMod < T/4 ? tMod + T*0.75 : tMod - T/4) / tau);
+      return { vin, vout: Math.max(0, vout) };
+    },
+    he: {
+      name: "מיישר חצי גל עם סינון קבל",
+      desc: "מטרת המעגל: המרת מתח חילופין (AC) למתח ישר (DC) חד-כיווני בעל רמת ריפול נמוכה. מטרת הניסוי: מדידת השפעת קבוע הזמן RC על מתח הריפול במוצא.",
+      comp: "דיודה: מאפשרת זרם חד-כיווני רק בחצי המחזור החיובי. קבל: אוגר מטען בשיא המתח ופורק אותו לאט אל העומס בחצי המחזור השלילי. R: מייצג את צרכן הקצה.",
+      resEffects: "הגדלת נגד העומס R_load מקטינה את צריכת הזרם ומאטה את קצב פריקת הקבל (מגדילה את טאו). כתוצאה מכך, גרף המוצא נשאר קרוב למתח השיא, ומתח הריפול (V_ripple) קטן משמעותית לקבלת מתח ישר וחלק יותר."
+    },
+    en: {
+      name: "Half-Wave Rectifier with Capacitor Filter",
+      desc: "Circuit Purpose: Converts alternative current (AC) into unidirectional filtered direct current (DC). Experiment Goal: Measure the direct impact of RC time constants on output ripple voltage.",
+      comp: "Diode: Forces unidirectional current conduction during positive half-cycles. Capacitor: Accumulates charge at peaks and slowly releases it into the load. R: Represents terminal consumer load.",
+      resEffects: "Increasing the load resistor R_load diminishes active current consumption and slows the capacitor's discharge cycle (raises Tau). Consequently, the output tracks closer to the ideal peak, minimizing ripple voltage significantly."
+    }
+  },
+  fullwave: {
+    category: "rectifiers",
+    tf: "V_ripple ≈ Vp / (2 * f * R * C)",
+    params: {
+      R: { label: "R_load", min: 100, max: 20000, default: 5000, unit: "Ω" },
+      C: { label: "C_filter", min: 0.5, max: 100, default: 15, unit: "µF" },
+      amplitude: { label: "Vp", min: 2, max: 12, default: 8, unit: "V" },
+      freq: { label: "f", min: 10, max: 200, default: 50, unit: "Hz" }
+    },
+    calcFc: (p) => p.R * (p.C * 1e-6),
+    sim: (t, p) => {
+      const vin = p.amplitude * Math.sin(2 * Math.PI * p.freq * t);
+      const T = 1 / (2 * p.freq); const tMod = ((t % T) + T) % T;
+      const tau = p.R * (p.C * 1e-6); const peak = Math.max(0, p.amplitude - 1.4);
+      let vout = peak * Math.exp(-tMod / tau); if (Math.abs(vin) - 1.4 > vout) vout = Math.abs(vin) - 1.4;
+      return { vin, vout: Math.max(0, vout) };
+    },
+    he: {
+      name: "מיישר גל שלם (גשר דיודות)",
+      desc: "מטרת המעגל: הפיכת שני חצאי המחזור של מתח ה-AC לקוטביות חיובית קבועה. מטרת הניסוי: השוואת מתח הריפול למיישר חצי גל והוכחת הכפלת תדר הריפול.",
+      comp: "4 דיודות (גשר): מנתבות את הזרם כך שיזרום תמיד באותו כיוון בעומס. קבל: מחליק את מתח הפולסים לרמה קרובה ל-DC טהור. R: עומס המעגל.",
+      resEffects: "בדומה לחצי גל, הגדלת R_load מאיטה את הפריקה, אך מכיוון שתדר הפולסים כאן כפול (2f), הקבל מספיק להתפרק חצי מהזמן בלבד לפני שמגיע השיא הבא. שילוב של R גבוה עם גשר דיודות מייצר קו ישר (DC) יציב וכמעט נקי מרעשים."
+    },
+    en: {
+      name: "Full-Wave Bridge Rectifier",
+      desc: "Circuit Purpose: Inverts negative half-cycles into positive polarities for efficient power delivery. Experiment Goal: Prove ripple frequency doubling and compare ripple factors to half-wave topologies.",
+      comp: "4 Diodes (Bridge): Steer dynamic alternating currents into fixed directions across the load. Capacitor: Smooths raw electrical pulses into continuous DC. R: Output load resistive component.",
+      resEffects: "Increasing R_load retards the exponential discharge rate. Because the refresh pulse frequency is doubled (2f), the capacitor discharges for only half the duration before the next peak arrives, making high R values yield superior DC stability."
+    }
+  },
+
+  /* ---- CATEGORY: AMPLIFIERS ---- */
+  inverting: {
+    category: "amplifiers",
+    tf: "Av = -R2 / R1",
+    params: {
+      R1: { label: "R1", min: 100, max: 10000, default: 1000, unit: "Ω" },
+      R2: { label: "R2", min: 100, max: 50000, default: 4700, unit: "Ω" },
+      amplitude: { label: "Vp", min: 0.1, max: 5, default: 1, unit: "V" },
+      freq: { label: "f", min: 50, max: 5000, default: 1000, unit: "Hz" }
+    },
+    calcFc: (p) => -p.R2 / p.R1,
+    sim: (t, p) => {
+      const vin = p.amplitude * Math.sin(2 * Math.PI * p.freq * t);
+      return { vin, vout: Math.max(-14, Math.min(14, -(p.R2 / p.R1) * vin)) };
+    },
+    he: {
+      name: "מגבר שרת מהפך",
+      desc: "מטרת המעגל: הגברת מתח לינארית מדויקת תוך היפוך מופע של 180 מעלות. מטרת הניסוי: בדיקת קשר ההגבר האנליטי ואפיון קיטום מתח המוצא בכניסה לרווחה (Saturation).",
+      comp: "מגבר שרת: מספק הגבר חוג פתוח עצום. R1: קובע את התנגדות הכניסה של המעגל. R2: נגד משוב שלילי השולט על ההגבר המעשי הנסגר במערכת.",
+      resEffects: "קונפיגורציית נגדים מיוחדת: כדי לקבל היפוך מופע טהור בלבד ללא כל הגבר (Av = -1), יש לקבוע ערכים שווים לחלוטין לשני הנגדים (R1 = R2). הגדלת R2 מעבר ל-R1 מגדילה את האמפליטודה במוצא, בעוד שהקטנת R2 מתחת ל-R1 יוצרת ניחות (הנמכה) של אות הכניסה."
+    },
+    en: {
+      name: "Inverting Operational Amplifier",
+      desc: "Circuit Purpose: Accomplishes precise linear voltage amplification accompanied by 180-degree phase inversion. Experiment Goal: Confirm closed-loop expressions and track clipping behaviors at the power rails (Saturation).",
+      comp: "Op-Amp: Active core component supplying massive open-loop gain. R1: Sets the finite input resistance boundary. R2: Closes the negative feedback path to define tight safe gain scales.",
+      resEffects: "Special configuration: To obtain pure phase inversion with zero amplification (Av = -1), select identical values for both tracks (R1 = R2). Scaling R2 higher than R1 increases gain magnitude, while making R2 smaller than R1 attenuates the input wave."
+    }
+  },
+  noninverting: {
+    category: "amplifiers",
+    tf: "Av = 1 + (R2 / R1)",
+    params: {
+      R1: { label: "R1", min: 100, max: 10000, default: 1000, unit: "Ω" },
+      R2: { label: "R2", min: 100, max: 50000, default: 3300, unit: "Ω" },
+      amplitude: { label: "Vp", min: 0.1, max: 5, default: 1, unit: "V" },
+      freq: { label: "f", min: 50, max: 5000, default: 1000, unit: "Hz" }
+    },
+    calcFc: (p) => 1 + (p.R2 / p.R1),
+    sim: (t, p) => {
+      const vin = p.amplitude * Math.sin(2 * Math.PI * p.freq * t);
+      return { vin, vout: Math.max(-14, Math.min(14, (1 + p.R2 / p.R1) * vin)) };
+    },
+    he: {
+      name: "מגבר שרת לא מהפך",
+      desc: "מטרת המעגל: הגברת אות כניסה ללא שינוי מופע, תוך הצגת עקבת כניסה אינסופית תיאורטית. מטרת הניסוי: מדידת יציבות ההגבר וכיול סף הרוויה.",
+      comp: "מגבר שרת: מגבר את הפרש הכניסות. R1 ו-R2: יוצרים מחלק מתח המזין חלק ממתח המוצא חזרה לכניסה המהפכת (-) ליצירת משוב שלילי.",
+      resEffects: "ההגבר המינימלי האפשרי במעגל זה הוא 1, ומתקבל כאשר נגד המשוב R2 מוחלף בקצר (R2 = 0) או כש-R1 מנותק לחלוטין (אינסוף). הגדלת R2 או הקטנת R1 מגדילה את ההגבר בצורה לינארית. מעגל זה אינו מסוגל לבצע ניחות מתחת ל-1 או להפוך מופע."
+    },
+    en: {
+      name: "Non-Inverting Operational Amplifier",
+      desc: "Circuit Purpose: Achieves stable linear voltage amplification without phase alterations, maintaining near-infinite input impedance. Experiment Goal: Test gain response consistency and log saturation thresholds.",
+      comp: "Op-Amp: Measures and amplifies the differential grid inputs. R1 & R2: Frame a voltage divider network feeding output scales back to the inverting (-) pin.",
+      resEffects: "The minimum gain physically possible here is exactly 1, achieved when R2 is shorted (R2 = 0) or R1 is disconnected (infinity). Increasing R2 or decreasing R1 drives closed-loop gain upward. This configuration cannot attenuate below unity or invert phases."
+    }
+  },
+  buffer: {
+    category: "amplifiers",
+    tf: "Vout = Vin",
+    params: {
+      amplitude: { label: "Vp", min: 0.5, max: 12, default: 5, unit: "V" },
+      freq: { label: "f", min: 50, max: 5000, default: 1000, unit: "Hz" }
+    },
+    calcFc: (p) => 1.0,
+    sim: (t, p) => {
+      const vin = p.amplitude * Math.sin(2 * Math.PI * p.freq * t); return { vin, vout: vin };
+    },
+    he: {
+      name: "מגבר חוצץ (Voltage Follower)",
+      desc: "מטרת המעגל: תיאום עכבות מושלם (הגבר מתח 1, הגבר זרם גבוה). מטרת הניסוי: הדגמת בידוד דרגות אלקטרוניות ומניעת נפילות מתח עקב העמסה.",
+      comp: "מגבר שרת: מחובר במשוב שלילי מלא (קצר ישיר מהמוצא לכניסה המהפכת). זה מאלץ את המוצא לחקות במדויק את מתח הכניסה הלא-מהפכת.",
+      resEffects: "בחוצץ אידיאלי אין נגדים כלל, וההגבר נעול על קבוע חיובי מושלם (Av = 1). גם אם נוסיף נגד במסלול המשוב, זרם הכניסה האפסי של המגבר מבטיח שלא יתפתח עליו מפל מתח וההגבר יישאר 1, אך הנגד יכול לשמש להגנה על כניסות המגבר."
+    },
+    en: {
+      name: "Voltage Follower (Buffer)",
+      desc: "Circuit Purpose: Implements seamless impedance isolation matching (voltage gain of 1, high current output capacities). Experiment Goal: Visually demonstrate stage shielding principles.",
+      comp: "Op-Amp: Configured with absolute unity negative feedback (direct short from Vout to inverting pin). It commands the output to mirror the non-inverting input state.",
+      resEffects: "An ideal buffer uses no resistors, locking the gain parameters at absolute positive unity (Av = 1). Inserting resistors inside the feedback path will not modify this ratio because the op-amp's internal input current is zero, preventing any voltage drop."
+    }
+  },
+  integrator: {
+    category: "amplifiers",
+    tf: "Vout = -(1/RC) * ∫ Vin dt",
+    params: {
+      R: { label: "R", min: 1000, max: 100000, default: 10000, unit: "Ω" },
+      C: { label: "C", min: 0.01, max: 2, default: 0.1, unit: "µF" },
+      amplitude: { label: "Vp", min: 0.5, max: 5, default: 2, unit: "V" },
+      freq: { label: "f", min: 100, max: 2000, default: 400, unit: "Hz" }
+    },
+    calcFc: (p) => 1 / (p.R * (p.C * 1e-6)),
+    sim: (t, p) => {
+      const T = 1 / p.freq; const tMod = ((t % T) + T) % T;
+      const vin = p.amplitude * Math.sign(Math.sin(2 * Math.PI * p.freq * t));
+      const RC = p.R * (p.C * 1e-6);
+      const vout = (tMod < T/2) ? (p.amplitude / RC) * (T/4 - tMod) : (p.amplitude / RC) * (tMod - 3*T/4);
+      return { vin, vout: Math.max(-14, Math.min(14, vout * 2)) };
+    },
+    he: {
+      name: "מעגל אינטגרטור אקטיבי",
+      desc: "מטרת המעגל: ביצוע אינטגרל מתמטי רציף בזמן על אות הכניסה (המרת גל ריבוע לגל משולש). מטרת הניסוי: חקירת היחס בין תדר האות לשיפוע מתח הלינארי במוצא.",
+      comp: "R: קובע את זרם הטעינה המשולב במעגל. C: ממוקם במסלול המשוב, אוגר את הזרם וממיר אותו למתח המייצג את סכימת האות לאורך זמן.",
+      resEffects: "הגדלת R או קבל C מגדילה את קבוע הזמן (RC), מה שממתן את קצב השינוי ומקטין את המשרעת (Vp) של הגל המשולש במוצא. הקטנת R או C יתר על המידה תגרום לטעינה מהירה וחדה מדי שתקפיץ את מתח המוצא ישירות לקטיעה ברוויית הספקים (Saturation)."
+    },
+    en: {
+      name: "Active Op-Amp Integrator",
+      desc: "Circuit Purpose: Computes safe continuous mathematical integration over time (transforms square inputs into linear triangle outputs). Experiment Goal: Chart correlations between operational speeds and output ramp slopes.",
+      comp: "R: Converts input driving voltages into current branches. C: Positioned directly inside the feedback track, accumulating dynamic charge over time.",
+      resEffects: "Scaling R or C higher expands the systemic time constant (RC), which flattens the integration slope and decreases the peak amplitude of the triangle wave output. Minimizing them overloads integration velocity, clipping outputs into the saturation rails."
+    }
+  },
+  differentiator: {
+    category: "amplifiers",
+    tf: "Vout = -R * C * (dVin / dt)",
+    params: {
+      R: { label: "R", min: 1000, max: 50000, default: 10000, unit: "Ω" },
+      C: { label: "C", min: 0.01, max: 2, default: 0.047, unit: "µF" },
+      amplitude: { label: "Vp", min: 0.5, max: 5, default: 3, unit: "V" },
+      freq: { label: "f", min: 100, max: 2000, default: 500, unit: "Hz" }
+    },
+    calcFc: (p) => p.R * (p.C * 1e-6),
+    sim: (t, p) => {
+      const T = 1 / p.freq; const tMod = ((t % T) + T) % T;
+      let vin = (tMod < T/4) ? (p.amplitude / (T/4)) * tMod : (tMod < 3*T/4) ? p.amplitude - (p.amplitude / (T/4)) * (tMod - T/4) : -p.amplitude + (p.amplitude / (T/4)) * (tMod - 3*T/4);
+      const slope = (tMod > T/4 && tMod < 3*T/4) ? -(p.amplitude / (T/4)) : (p.amplitude / (T/4));
+      return { vin, vout: -p.R * (p.C * 1e-6) * slope };
+    },
+    he: {
+      name: "מעגל גוזר אקטיבי (דיפרנציאטור)",
+      desc: "מטרת המעגל: ביצוע גזירה מתמטית בזמן על האות (גל משולש בכניסה הופך לגל ריבועי במוצא). מטרת הניסוי: הבנת רגישות המעגל לשינויי שיפוע חדים ורעשי תדר גבוה.",
+      comp: "C: ממוקם בכניסה למעגל, מעביר זרם התלוי אך ורק בקצב שינוי מתח הכניסה (dVin/dt). R: נגד משוב הממיר את זרם הגזירה למתח מוצא מדיד.",
+      resEffects: "הגדלת נגד המשוב R או קבל הכניסה C מגדילה את מכפלת RC, המהווה את מקדם ההגבר של הגוזר החשמלי. הגדלתם מעלה את גובה הפולסים הריבועיים במוצא ועלולה לקטום אותם ברוויה, בעוד שהקטנתם תנמיך את האות במוצא לקווים דקים קרובים לאפס."
+    },
+    en: {
+      name: "Active Op-Amp Differentiator",
+      desc: "Circuit Purpose: Performs real-time mathematical differentiation (converts input triangle waves into symmetric square wave profiles). Experiment Goal: Witness extreme circuit sensitivity to sharp transitions and high frequency noise components.",
+      comp: "C: Stationed right at the front entrance, passing current purely based on input voltage rate of change (dVin/dt). R: Feedback resistor mapping the resulting derivative current back to visible output voltages.",
+      resEffects: "Increasing the feedback resistor R or the input capacitor C enlarges the RC factor, which serves as the gain coefficient. Raising them drives the output square wave peaks into saturation rails, while lowering them shrinks the pulse amplitude."
+    }
+  },
+  summing: {
+    category: "amplifiers",
+    tf: "Vout = -Rf * (V_ac/R1 + V_dc/R2)",
+    params: {
+      R: { label: "R_in", min: 1000, max: 20000, default: 10000, unit: "Ω" },
+      Rf: { label: "Rf", min: 1000, max: 50000, default: 10000, unit: "Ω" },
+      amplitude: { label: "Vac", min: 0.5, max: 5, default: 3, unit: "V" },
+      Vdc: { label: "Vdc", min: -5, max: 5, default: 2, unit: "V" },
+      freq: { label: "f", min: 50, max: 2000, default: 200, unit: "Hz" }
+    },
+    calcFc: (p) => p.Rf / p.R,
+    sim: (t, p) => {
+      const vin = p.amplitude * Math.sin(2 * Math.PI * p.freq * t);
+      return { vin, vout: Math.max(-14, Math.min(14, -(p.Rf / p.R) * (vin + p.Vdc))) };
+    },
+    he: {
+      name: "מגבר מסכם אקטיבי",
+      desc: "מטרת המעגל: סיכום מתמטי משוקלל של מספר מקורות מתח בלתי תלויים (למשל, הלבשת אות רעש AC על היסט DC). מטרת הניסוי: הוכחת חוק הסופרפוזיציה האקטיבית.",
+      comp: "נגדי כניסה: מתרגמים כל ערוץ מתח בנפרד לרכיב זרם עצמאי. נגד Rf: אוסף את סיכום הזרמים בצומת הסיכום (וירטואל גראונד) וממיר אותם למתח משותף אחד במוצא.",
+      resEffects: "קונפיגורציית משקלים: כדי לקבל סיכום מתמטי טהור וישיר ללא הגברה משוקללת (Vout = -(V1 + V2)), יש להשוות את כל נגדי הכניסה לנגד הסיכום (R_in1 = R_in2 = Rf). הגדלת נגד כניסה מסוים מקטינה את ה'משקל' וההשפעה של האות המחובר אליו על התוצאה הסופית במוצא."
+    },
+    en: {
+      name: "Summing Operational Amplifier",
+      desc: "Circuit Purpose: Computes weighted mathematical addition of separate independent inputs (e.g., mixing dynamic AC ripples onto fixed DC voltages). Experiment Goal: Validate active operational superposition laws.",
+      comp: "Input Resistors: Translate individual input channel voltages into distinct current streams. Rf Resistor: Gathers combined current node flows and scales them back to a single output.",
+      resEffects: "Weight configurations: To obtain a flat, direct inverted algebraic addition (Vout = -(V1 + V2)), match all inputs to the feedback trace (R_in = Rf). Increasing a specific channel's input resistor reduces its relative weight and contribution to the final sum."
+    }
+  },
+  differential: {
+    category: "amplifiers",
+    tf: "Vout = K * (V2 - V1)",
+    params: {
+      Gain: { label: "K", min: 1, max: 10, default: 2, unit: "V/V" },
+      amplitude: { label: "V1", min: 0.5, max: 5, default: 3, unit: "V" },
+      V2_peak: { label: "V2", min: 0.5, max: 5, default: 1.5, unit: "V" },
+      freq: { label: "f", min: 50, max: 2000, default: 300, unit: "Hz" }
+    },
+    calcFc: (p) => p.Gain,
+    sim: (t, p) => {
+      const v1 = p.amplitude * Math.sin(2 * Math.PI * p.freq * t);
+      const v2 = p.V2_peak * Math.sin(2 * Math.PI * p.freq * t + 0.8);
+      return { vin: v2 - v1, vout: Math.max(-14, Math.min(14, p.Gain * (v2 - v1))) };
+    },
+    he: {
+      name: "מגבר הפרש חשמלי",
+      desc: "מטרת המעגל: הגברה נקייה של הפרש הפוטנציאלים בין שתי כניסות, תוך דחייה וסינון של רעשים משותפים. מטרת הניסוי: אפיון יכולת דחיית אות המשותף (CMRR).",
+      comp: "ארבעה נגדים תואמים: יוצרים איזון סימטרי מדויק בין ערוץ הכניסה המהפך לערוץ הלא-מהפך. מגבר השרת: מבצע את פעולת החיסור הפיזית.",
+      resEffects: "חשיבות הסימטריה: הגבר המעגל נקבע עלי ידי יחס נגדי המשוב והכניסה (K = R2/R1). חובה לשמור על יחס נגדים זהה ומדויק לחלוטין בשתי זרועות המעגל (המהפכת והלא-מהפכת). סטייה קלה ביותר בין יחסי הנגדים תהרוס את תכונת החיסור ותפגע קשות ביכולת דחיית רעשי הרשת (CMRR)."
+    },
+    en: {
+      name: "Differential Amplifier",
+      desc: "Circuit Purpose: Purely amplifies the voltage potential difference between two inputs while suppressing common-mode electrical noise. Experiment Goal: Calculate and characterize the Common-Mode Rejection Ratio (CMRR).",
+      comp: "Four Matched Resistors: Arrange precise balanced symmetry parameters across the positive and negative terminals. Op-Amp: Multiplies isolated difference margins actively.",
+      resEffects: "Symmetry requirements: The differential gain factor is tightly controlled by the relation K = R2/R1. Resistor sorting ratios must be perfectly matched across both the inverting and non-inverting ports. Any asymmetry breaks common-mode rejection (CMRR)."
+    }
+  },
+
+  /* ---- CATEGORY: MULTIVIBRATORS ---- */
+  astable: {
+    category: "multivibrators",
+    tf: "T = 2 * R1 * C * ln(3)",
+    params: {
+      R1: { label: "R_time", min: 1000, max: 100000, default: 10000, unit: "Ω" },
+      C: { label: "C_time", min: 0.01, max: 5, default: 0.22, unit: "µF" }
+    },
+    calcFc: (p) => 1 / (2 * p.R1 * (p.C * 1e-6) * Math.log(3)),
+    sim: (t, p) => {
+      const T = 2 * p.R1 * (p.C * 1e-6) * Math.log(3); const tMod = ((t % T) + T) % T;
+      const vout = tMod < T/2 ? 14 : -14;
+      let vc = 0;
+      if (tMod < T/2) {
+        vc = 14 * (1 - 1.5 * Math.exp(-tMod / (p.R1 * p.C * 1e-6)));
+      } else {
+        vc = -14 * (1 - 1.5 * Math.exp(-(tMod - T/2) / (p.R1 * p.C * 1e-6)));
+      }
+      return { vin: vc, vout };
+    },
+    he: {
+      name: "מחולל גל ריבועי אסטבילי קלאסי",
+      desc: "מטרת המעגל: הפקת רכבת פולסים ריבועיים מחזוריים באופן עצמאי ללא צורך באות שעון חיצוני. מטרת הניסוי: חקירת מנגנון הטעינה האקספוננציאלי והשוואת תדר המוצא למודל התאורטי.",
+      comp: "רשת R-C תחתונת: קובעת את קצב קבוע הזמן של ריצת המתח. נגדי המשוב החיובי: קובעים את רמות ספי ההיסטריזיס של השמידט טריגר.",
+      resEffects: "הגדלת נגד הטעינה R_time מאריכה בצורה ישירה את משך זמן השהייה של הקבל בכל חצי מחזור, ובכך מורידה את תדר התנודה (f) הכללי של המערכת. שינוי נגדי המשוב החיובי (מחלק המתח) ישנה את מקדם בטא, ירחיב או יצר את חלונות ההיסטריזיס וישפיע גם הוא על קצב המיתוג."
+    },
+    en: {
+      name: "Classic Astable Multivibrator",
+      desc: "Circuit Purpose: Generates autonomous continuous square wave pulse trains without needing any external triggering input clocks. Experiment Goal: Examine exponential charging curves and contrast physical rates against calculations.",
+      comp: "Lower R-C Network: Dictates the core exponential timing slopes. Positive Feedback Resistors: Establish stable hysteresis voltage trip points inside the internal Schmitt trigger layout.",
+      resEffects: "Scaling up the charging resistor R_time increases the charging/discharging period duration, directly reducing the global oscillation frequency (f). Altering the positive feedback network shifts the thresholds, changing switching speeds."
+    }
+  },
+  astablediodes: {
+    category: "multivibrators",
+    tf: "Duty_Cycle = R_ch / (R_ch + R_dis)",
+    params: {
+      R_charge: { label: "R_ch", min: 1000, max: 100000, default: 5000, unit: "Ω" },
+      R_discharge: { label: "R_dis", min: 1000, max: 100000, default: 15000, unit: "Ω" },
+      C: { label: "C", min: 0.01, max: 5, default: 0.22, unit: "µF" }
+    },
+    calcFc: (p) => 1 / ((p.R_charge * p.C * 1e-6 * Math.log(3)) + (p.R_discharge * p.C * 1e-6 * Math.log(3))),
+    sim: (t, p) => {
+      const t1 = p.R_charge * (p.C * 1e-6) * Math.log(3); const t2 = p.R_discharge * (p.C * 1e-6) * Math.log(3);
+      const T = t1 + t2; const tMod = ((t % T) + T) % T; const vout = tMod < t1 ? 14 : -14;
+      const vc = tMod < t1 ? 14 * (1 - 1.5 * Math.exp(-tMod / (p.R_charge * p.C * 1e-6))) : -14 * (1 - 1.5 * Math.exp(-(tMod - t1) / (p.R_discharge * p.C * 1e-6)));
+      return { vin: vc, vout };
+    },
+    he: {
+      name: "מחולל גל ריבועי עם בקרת דיוטי סייקל",
+      desc: "מטרת המעגל: יצירת פולסים ריבועיים בעלי רוחב משתנה (דיוטי סייקל נשלט) באופן עצמאי. מטרת הניסוי: כיול יחסי זמן הדליקה (ON) לעומת הכיבוי (OFF) באמצעות נגדים מופרדים.",
+      comp: "דיודות מקבילות הפוכות: מפצלות פיזית את כיוון זרם הטעינה (דרך R_charge) לעומת זרם הפריקה (דרך R_discharge). C: קבל התזמון המשותף.",
+      resEffects: "בקרת פולס עצמאית: הגדלת הנגד R_charge מאריכה אך ורק את משך השהות במצב חיובי (HIGH), מבלי להשפיע על החלק השלילי. הגדלת הנגד R_discharge מאריכה אך ורק את זמן המצב השלילי (LOW). שינוי יחסי הגומלין ביניהם מאפשר שליטה רציפה בדיוטי סייקל מ-10% ועד 90%."
+    },
+    en: {
+      name: "Astable Duty-Cycle Controlled Generator",
+      desc: "Circuit Purpose: Produces customizable asymmetric square waves with independent adjustments over high vs low state widths. Experiment Goal: Chart the explicit mathematical relation of separated charging paths to pulse width percentages.",
+      comp: "Anti-Parallel Diodes: Physically separate current flows so charging passes solely through R_charge and discharging routes through R_discharge. C: Universal shared timing capacitor.",
+      resEffects: "Isolated pulse tuning: Increasing R_charge elongates exclusively the positive state duration (HIGH) with zero effect on the negative half. Conversely, scaling R_discharge targets only the LOW period, providing clean, independent duty-cycle manipulation."
+    }
+  },
+  astablepot: {
+    category: "multivibrators",
+    tf: "β = Pot_Ratio",
+    params: {
+      R1: { label: "R_fixed", min: 1000, max: 50000, default: 10000, unit: "Ω" },
+      C: { label: "C", min: 0.01, max: 5, default: 0.22, unit: "µF" },
+      PotSetting: { label: "β_ratio", min: 0.1, max: 0.9, default: 0.5, unit: "ratio" }
+    },
+    calcFc: (p) => {
+      const T = 2 * p.R1 * (p.C * 1e-6) * Math.log((1 + p.PotSetting) / (1 - p.PotSetting)); return 1 / T;
+    },
+    sim: (t, p) => {
+      const b = p.PotSetting; const T = 2 * p.R1 * (p.C * 1e-6) * Math.log((1 + b) / (1 - b));
+      const tMod = ((t % T) + T) % T; const vout = tMod < T/2 ? 14 : -14;
+      const vc = tMod < T/2 ? 14 * (1 - (1 + b) * Math.exp(-tMod / (p.R1 * p.C * 1e-6))) : -14 * (1 - (1 + b) * Math.exp(-(tMod - T/2) / (p.R1 * p.C * 1e-6)));
+      return { vin: vc, vout };
+    },
+    he: {
+      name: "מחולל עם נגד משתנה (פוטנציומטר)",
+      desc: "מטרת המעגל: שליטה רציפה ונקייה בתדר התנודה הכללי ללא שינוי ברכיבי הזמן הקבועים, על ידי שינוי רוחב חלון ההיסטריזיס. מטרת הניסוי: הדגמת השפעת מקדם המשוב החיובי (בטא) על קצב החלפת המצבים.",
+      comp: "פוטנציומטר משוב (זחלן): משנה באופן דינמי את יחס חלוקת המתח של מחלק המשוב, ובכך מקרב או מרחיק את ספי המתח שביניהם מתנדנד הקבל.",
+      resEffects: "השפעת המשוב: שינוי מיקום זחלן הפוטנציומטר קובע את מקדם המשוב החיובי (בטא). הגדלת בטא (קרוב ל-0.9) מרחיבה את ספי ההשוואה של השמידט טריגר, מה שמאלץ את הקבל להיטען לערך גבוה וממושך יותר ומוריד את תדר התנודה הכללי. הקטנת בטא מנמיכה את הספים ומקפיצה את התדר."
+    },
+    en: {
+      name: "Astable Oscillator with Feedback Potentiometer",
+      desc: "Circuit Purpose: Grants analog frequency control without altering reactive component sets by modifying the comparative hysteresis span. Experiment Goal: Analyze positive feedback parameters (Beta) and record state switching period dynamics.",
+      comp: "Feedback Potentiometer (Slider): Varies the voltage divider metrics, expanding or shrinking the delta boundaries within which the capacitor charges and discharges.",
+      resEffects: "Feedback control: Tuning the slider alters the positive feedback coefficient (Beta). Raising beta expands the Schmitt trigger's internal trip thresholds, forcing the capacitor to execute a longer charge arc, drastically lowering the frequency output."
+    }
+  }
+};
+
+const CATEGORIES = {
+  filters: { he: "📉 מסננים ותגובות תדר", en: "📉 Filters & Frequency" },
+  rectifiers: { he: "🔌 מיישרים וספקי כוח", en: "🔌 Rectifiers & Power Kits" },
+  amplifiers: { he: "📈 מגברי שרת ורכיבים", en: "📈 Operational Amplifiers" },
+  multivibrators: { he: "🔄 אוסילטורים ורב-רטט", en: "🔄 Oscillators & Multi-V" }
+};
+
+/* ============================================================
+   MAIN INTEGRATED COMPONENT FRAMEWORK
+   ============================================================ */
+function App() {
+  const [lang, setLang] = useState("he");
+  const [isDarkMode, setIsDarkMode] = useState(true);
+  const [selectedKey, setSelectedKey] = useState("lpf");
+  const [viewTab, setViewTab] = useState("scope");
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [timeOffset, setTimeOffset] = useState(0);
+
+  const [circuitParams, setCircuitParams] = useState(() => {
+    const s = {};
+    Object.entries(CIRCUITS).forEach(([k, c]) => {
+      s[k] = {};
+      Object.entries(c.params).forEach(([pk, meta]) => {
+        s[k][pk] = meta.default;
+      });
+    });
+    return s;
+  });
+
+  const circuit = CIRCUITS[selectedKey];
+  const params = circuitParams[selectedKey];
+  const langText = UI_TEXT[lang];
+
+  useEffect(() => {
+    let lastTime = performance.now();
+    let frameId;
+    const updateTime = () => {
+      const now = performance.now();
+      if (isPlaying) {
+        const dt = (now - lastTime) / 1000;
+        const slowSpeedModifier = 0.05; 
+        setTimeOffset(prev => prev + dt * slowSpeedModifier);
+      }
+      lastTime = now;
+      frameId = requestAnimationFrame(updateTime);
+    };
+    frameId = requestAnimationFrame(updateTime);
+    return () => cancelAnimationFrame(frameId);
+  }, [isPlaying, selectedKey]);
+
+  const calculatedValue = useMemo(() => circuit.calcFc(params), [circuit, params]);
+
+  /* ---- RENDER DOUBLE STACKED CANVAS ENGINE ---- */
+  useEffect(() => {
+    const canvas = document.getElementById("scopeCanvas");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width; const h = canvas.height;
+    const trackH = h / 2;
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = isDarkMode ? "#09090b" : "#ffffff"; ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = isDarkMode ? "#1f1f23" : "#e2e8f0"; ctx.lineWidth = 0.5;
+    for (let i = 1; i < 8; i++) {
+      ctx.beginPath(); ctx.moveTo(0, (trackH / 8) * i); ctx.lineTo(w, (trackH / 8) * i); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, trackH + (trackH / 8) * i); ctx.lineTo(w, trackH + (trackH / 8) * i); ctx.stroke();
+    }
+    for (let i = 1; i < 12; i++) {
+      ctx.beginPath(); ctx.moveTo((w / 12) * i, 0); ctx.lineTo((w / 12) * i, h); ctx.stroke();
+    }
+
+    ctx.strokeStyle = isDarkMode ? "#3f3f46" : "#cbd5e1"; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(0, trackH / 2); ctx.lineTo(w, trackH / 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, trackH + trackH / 2); ctx.lineTo(w, trackH + trackH / 2); ctx.stroke();
+    
+    ctx.strokeStyle = isDarkMode ? "#71717a" : "#94a3b8"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, trackH); ctx.lineTo(w, trackH); ctx.stroke();
+
+    let f = params.freq || 500;
+    if (circuit.category === "multivibrators") f = circuit.calcFc(params);
+    const totalTime = 4 / f; const samples = w;
+
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#6366f1"; ctx.beginPath();
+    for (let x = 0; x < samples; x++) {
+      const t_loc = (x / samples) * totalTime; const { vin } = circuit.sim(t_loc + timeOffset, params);
+      const y = (trackH / 2) - (vin / 15) * (trackH / 2);
+      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = "#10b981"; ctx.beginPath();
+    for (let x = 0; x < samples; x++) {
+      const t_loc = (x / samples) * totalTime; const { vout } = circuit.sim(t_loc + timeOffset, params);
+      const y = (trackH + trackH / 2) - (vout / 15) * (trackH / 2);
+      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    ctx.fillStyle = isDarkMode ? "#94a3b8" : "#475569"; ctx.font = "11px monospace";
+    ctx.fillText(circuit.category === "multivibrators" ? langText.chanACap : langText.chanA, 15, 20);
+    ctx.fillText(langText.chanB, 15, trackH + 20);
+
+  }, [circuit, params, timeOffset, isDarkMode, lang, viewTab]);
+
+  /* ---- RENDER BODE WITH ENHANCED FONTS ---- */
+  useEffect(() => {
+    if (viewTab !== "bode" || !circuit.analyze) return;
+    const canvas = document.getElementById("bodeCanvas");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width; const h = canvas.height; const subH = h / 2;
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = isDarkMode ? "#09090b" : "#ffffff"; ctx.fillRect(0, 0, w, h);
+
+    const fMin = 10; const fMax = 100000;
+    const logMin = Math.log10(fMin); const logMax = Math.log10(fMax);
+    const getX = (f) => 60 + ((Math.log10(f) - logMin) / (logMax - logMin)) * (w - 85);
+
+    ctx.strokeStyle = isDarkMode ? "#1f1f23" : "#e2e8f0"; ctx.lineWidth = 1;
+    [10, 100, 1000, 10000, 100000].forEach(dec => {
+      const x = getX(dec); ctx.beginPath(); ctx.moveTo(x, 10); ctx.lineTo(x, h - 30); ctx.stroke();
+      ctx.fillStyle = isDarkMode ? "#94a3b8" : "#334155";
+      ctx.font = "bold 13px monospace"; 
+      ctx.fillText(dec >= 1000 ? (dec/1000)+"kHz" : dec+"Hz", x - 18, h - 10);
+    });
+
+    [-40, -30, -20, -10, 0].forEach(db => {
+      const y = 35 + ((0 - db) / 40) * (subH - 55);
+      ctx.beginPath(); ctx.moveTo(55, y); ctx.lineTo(w - 20, y); ctx.stroke();
+      ctx.fillStyle = isDarkMode ? "#64748b" : "#475569";
+      ctx.font = "bold 12px monospace"; 
+      ctx.fillText(`${db}dB`, 10, y + 4);
+    });
+
+    [90, 45, 0, -45, -90].forEach(deg => {
+      const y = subH + 35 + ((90 - deg) / 180) * (subH - 55);
+      ctx.beginPath(); ctx.moveTo(55, y); ctx.lineTo(w - 20, y); ctx.stroke();
+      ctx.fillStyle = isDarkMode ? "#64748b" : "#475569";
+      ctx.font = "bold 12px monospace"; 
+      ctx.fillText(`${deg}°`, 12, y + 4);
+    });
+
+    const pts = 300;
+    ctx.strokeStyle = "#3b82f6"; ctx.lineWidth = 2.5; ctx.beginPath();
+    for (let i = 0; i < pts; i++) {
+      const f = fMin * Math.pow(fMax / fMin, i / (pts - 1)); const { magnitude } = circuit.analyze(f, params);
+      const db = 20 * Math.log10(Math.max(magnitude, 0.0001));
+      const x = getX(f); const y = 35 + ((0 - db) / 40) * (subH - 55);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 2.5; ctx.beginPath();
+    for (let i = 0; i < pts; i++) {
+      const f = fMin * Math.pow(fMax / fMin, i / (pts - 1)); const { phase } = circuit.analyze(f, params);
+      const x = getX(f); const y = subH + 35 + ((90 - phase) / 180) * (subH - 55);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    const curX = getX(params.freq || 1000);
+    if (curX >= 55 && curX <= w - 20) {
+      ctx.strokeStyle = "#ef4444"; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(curX, 10); ctx.lineTo(curX, h - 30); ctx.stroke(); ctx.setLineDash([]);
+    }
+
+    ctx.fillStyle = isDarkMode ? "#f4f4f5" : "#0f172a";
+    ctx.font = "bold 14px system-ui, sans-serif"; 
+    ctx.fillText(langText.bodeTitleMag, 65, 24);
+    ctx.fillText(langText.bodeTitlePhase, 65, subH + 24);
+
+  }, [viewTab, circuit, params, isDarkMode, lang]);
+
+  return (
+    <div className={`min-h-screen ${isDarkMode ? "bg-zinc-950 text-zinc-100" : "bg-zinc-50 text-zinc-900"} flex flex-col`} dir={lang === "he" ? "rtl" : "ltr"}>
+      
+      {/* Top Main Panel Header - Stated EXACTLY ONCE */}
+      <header className={`border-b ${isDarkMode ? "border-zinc-800 bg-zinc-900/40" : "border-zinc-200 bg-white shadow-sm"} px-6 py-4`}>
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div>
+            <div className="text-[10px] uppercase font-mono tracking-widest text-emerald-400 font-bold">{langText.subtitle}</div>
+            <h1 className="text-lg font-black tracking-tight mt-0.5">{langText.title}</h1>
+          </div>
+          <div className="flex items-center gap-3">
+            <button 
+              onClick={() => setLang(l => l === "he" ? "en" : "he")} 
+              className="px-3 py-1.5 text-xs font-bold rounded-lg border border-zinc-700 bg-zinc-800/60 hover:bg-zinc-700 text-zinc-200"
+            >
+              {lang === "he" ? "English" : "עברית"}
+            </button>
+            <button 
+              onClick={() => setIsDarkMode(!isDarkMode)} 
+              className="px-3 py-1.5 text-xs font-bold rounded-lg border border-zinc-700 bg-zinc-800/60 hover:bg-zinc-700 text-zinc-200"
+            >
+              {isDarkMode ? "☀️ Light Mode" : "🌙 Dark Mode"}
+            </button>
+            <div className={`flex items-center gap-1 p-1 rounded-xl ${isDarkMode ? "bg-zinc-950" : "bg-zinc-100"} border border-zinc-700`}>
+              <button
+                onClick={() => setViewTab("scope")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-md transition-all ${viewTab === "scope" ? "bg-zinc-800 text-white shadow" : "text-zinc-400 hover:text-zinc-200"}`}
+              >
+                <IconWave /> {langText.scopeTab}
+              </button>
+              <button
+                onClick={() => { if (circuit.category === "filters") setViewTab("bode"); }}
+                disabled={circuit.category !== "filters"}
+                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-md transition-all ${circuit.category !== "filters" ? "opacity-20 cursor-not-allowed text-zinc-500" : viewTab === "bode" ? "bg-zinc-800 text-amber-400 shadow" : "text-zinc-400 hover:text-zinc-200"}`}
+              >
+                <IconBode /> {langText.bodeTab}
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Framework Grid Setup */}
+      <div className="flex-1 max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-6 p-6">
+        
+        {/* Left Side Selection Grid (3 Cols) */}
+        <div className="lg:col-span-3 flex flex-col gap-4 max-h-[82vh] overflow-y-auto pr-1">
+          {Object.entries(CATEGORIES).map(([catKey, catMeta]) => (
+            <div key={catKey} className={`p-3 rounded-xl border ${isDarkMode ? "bg-zinc-900/60 border-zinc-800" : "bg-white border-zinc-200 shadow-sm"}`}>
+              <h3 className="text-[11px] font-bold tracking-wider text-zinc-400 uppercase mb-2 mr-1">{catMeta[lang]}</h3>
+              <div className="space-y-1">
+                {Object.entries(CIRCUITS).filter(([_, c]) => c.category === catKey).map(([k, c]) => (
+                  <button
+                    key={k}
+                    onClick={() => { setSelectedKey(k); setViewTab("scope"); }}
+                    className={`w-full text-right px-3 py-2 text-xs font-semibold rounded-lg border transition-all ${lang === "en" ? "text-left" : "text-right"} ${selectedKey === k ? "bg-zinc-800 border-zinc-700 text-emerald-400 shadow" : "bg-transparent border-transparent text-zinc-400 hover:bg-zinc-800/30"}`}
+                  >
+                    {c[lang].name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Center Visualizer Columns (6 Cols) */}
+        <div className="lg:col-span-6 flex flex-col gap-4">
+          <div className={`px-4 py-3 rounded-xl border flex items-center justify-between shadow-md ${isDarkMode ? "bg-zinc-900 border-zinc-800" : "bg-white border-zinc-200"}`}>
+            <span className="text-xs font-bold text-zinc-400 flex items-center gap-2">
+              <span className={`w-2.5 h-2.5 rounded-full ${isPlaying ? "bg-emerald-500 animate-pulse" : "bg-zinc-500"}`}></span>
+              {langText.selectedLabel} {circuit[lang].name}
+            </span>
+            <button
+              onClick={() => setIsPlaying(!isPlaying)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${isPlaying ? "bg-amber-950/40 text-amber-400 border-amber-900/40" : "bg-emerald-950/40 text-emerald-400 border-emerald-900/40"}`}
+            >
+              {isPlaying ? <IconPause /> : <IconPlay />}
+              {isPlaying ? langText.pauseScan : langText.playLive}
+            </button>
+          </div>
+
+          <div className="w-full">
+            {viewTab === "scope" ? (
+              <div className={`p-3 rounded-xl border ${isDarkMode ? "bg-zinc-900 border-zinc-800" : "bg-white border-zinc-200 shadow-md"}`}>
+                <canvas id="scopeCanvas" width={800} height={420} className="w-full h-auto rounded-lg" />
+              </div>
+            ) : (
+              <div className={`p-3 rounded-xl border ${isDarkMode ? "bg-zinc-900 border-zinc-800" : "bg-white border-zinc-200 shadow-md"}`}>
+                <canvas id="bodeCanvas" width={800} height={420} className="w-full h-auto rounded-lg" />
+              </div>
+            )}
+          </div>
+
+          {/* Purpose & Objective Descriptions */}
+          <div className={`p-4 rounded-xl border space-y-3 shadow-md ${isDarkMode ? "bg-zinc-900 border-zinc-800" : "bg-white border-zinc-200"}`}>
+            <div className="flex items-center gap-2 border-b border-zinc-800 pb-2">
+              <span className="text-xs font-bold text-emerald-400">📋 {langText.purposeHeader}</span>
+            </div>
+            <p className="text-xs text-zinc-400 leading-relaxed font-normal">{circuit[lang].desc}</p>
+          </div>
+
+          {/* Component breakdowns */}
+          <div className={`p-4 rounded-xl border space-y-3 shadow-md ${isDarkMode ? "bg-zinc-900 border-zinc-800" : "bg-white border-zinc-200"}`}>
+            <div className="flex items-center gap-2 border-b border-zinc-800 pb-2">
+              <span className="text-xs font-bold text-indigo-400">🛠️ {langText.compHeader}</span>
+            </div>
+            <p className="text-xs text-zinc-400 leading-relaxed font-mono">{circuit[lang].comp}</p>
+          </div>
+
+          {/* NEW CRITICAL BLOCK: Resistor Scaling & Config Behavior (REQUEST 1) */}
+          <div className={`p-4 rounded-xl border space-y-3 shadow-md ${isDarkMode ? "bg-zinc-900 border-zinc-800" : "bg-white border-zinc-200"}`}>
+            <div className="flex items-center gap-2 border-b border-zinc-800 pb-2">
+              <span className="text-xs font-bold text-amber-500">🎛️ {langText.resHeader}</span>
+            </div>
+            <p className="text-xs text-zinc-400 leading-relaxed font-normal">{circuit[lang].resEffects}</p>
+          </div>
+        </div>
+
+        {/* Right Side Controls & Blueprint Schematic (3 Cols) */}
+        <div className="lg:col-span-3 flex flex-col gap-4">
+          <div className={`p-4 rounded-xl border shadow-md flex flex-col items-center ${isDarkMode ? "bg-zinc-900 border-zinc-800" : "bg-white border-zinc-200"}`}>
+            <div className="w-full flex items-center gap-2 border-b border-zinc-800 pb-2 mb-2">
+              <IconCpu />
+              <span className="text-xs font-bold text-zinc-300">{langText.schematicHeader}</span>
+            </div>
+            <CircuitSchematic circuitKey={selectedKey} dark={isDarkMode} />
+          </div>
+
+          <div className={`p-4 rounded-xl border shadow-md space-y-4 ${isDarkMode ? "bg-zinc-900 border-zinc-800" : "bg-white border-zinc-200"}`}>
+            <div className="flex items-center gap-2 border-b border-zinc-800 pb-2">
+              <IconSliders />
+              <h4 className="text-xs font-bold text-zinc-300 uppercase tracking-wide">{langText.tuningHeader}</h4>
+            </div>
+            <div className="space-y-4">
+              {Object.entries(circuit.params).map(([pKey, meta]) => (
+                <div key={pKey} className="space-y-1">
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-zinc-400 font-semibold">{meta.label}</span>
+                    <span className="font-mono text-emerald-400 font-bold">{circuitParams[selectedKey][pKey].toFixed(2)}{meta.unit}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={meta.min}
+                    max={meta.max}
+                    step={(meta.max - meta.min) / 100}
+                    value={circuitParams[selectedKey][pKey]}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      setCircuitParams(prev => ({...prev, [selectedKey]: {...prev[selectedKey], [pKey]: val}}));
+                    }}
+                    className="slider-custom w-full h-1 bg-zinc-800 rounded-lg appearance-none cursor-pointer"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className={`p-4 rounded-xl border shadow-md space-y-3 ${isDarkMode ? "bg-zinc-900 border-zinc-800" : "bg-white border-zinc-200"}`}>
+            <div className="text-xs font-bold text-zinc-300">{langText.modelHeader}</div>
+            <div className="bg-zinc-950 p-2.5 rounded border border-zinc-800 text-center font-mono text-xs text-amber-400" dir="ltr">
+              {circuit.tf}
+            </div>
+            <div className="pt-2 border-t border-zinc-800/60 flex items-center justify-between text-[11px]">
+              <span className="text-zinc-400">{langText.calcLabel}</span>
+              <span className="font-mono text-emerald-400 font-bold bg-zinc-950 px-2 py-0.5 rounded border border-zinc-800">
+                {calculatedValue >= 1000 ? (calculatedValue/1000).toFixed(2)+"k" : calculatedValue.toFixed(2)} {selectedKey === "astablediodes" ? "%" : "Hz"}
+              </span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <footer className="border-t border-zinc-900 bg-zinc-950/40 py-3 text-center text-[10px] font-mono text-zinc-600 tracking-wider">
+        ARIEL UNIVERSITY SYSTEMS CONTROL LAB SIMULATION DECK V5.0
+      </footer>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
